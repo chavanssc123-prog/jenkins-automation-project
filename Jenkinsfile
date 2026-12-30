@@ -1,82 +1,55 @@
+
 pipeline {
 
     agent any
-
-    environment {
-        APP_DIR = '/opt/jenkins-cicd-project'
-    }
 
     stages {
 
         stage('Checkout') {
             steps {
-                echo 'Fetching code from GitHub'
+                echo 'Getting code from GitHub'
                 checkout scm
             }
         }
 
-        stage('Install Dependencies') {
+        stage('Test') {
             steps {
                 sh '''
-                python3 -m venv venv
-                venv/bin/pip install -r requirements.txt
+                test -f index.html
+                grep -q "CGOI Tech" index.html
+                echo "Website test successful"
                 '''
             }
         }
 
-        stage('Test Application') {
+        stage('Deploy') {
             steps {
                 sh '''
-                venv/bin/python -c "
-                from app import app
-                client = app.test_client()
-                response = client.get('/')
-                assert response.status_code == 200
-                assert client.get('/health').status_code == 200
-                print('Application tests passed')
-                "
+                sudo rsync -av --delete \
+                --exclude='.git' \
+                ./ /var/www/html/
                 '''
             }
         }
 
-        stage('Deploy Application') {
+        stage('Verify') {
             steps {
                 sh '''
-                rsync -a --delete \
-                --exclude venv \
-                --exclude .git \
-                ./ "$APP_DIR/"
-
-                cd "$APP_DIR"
-
-                python3 -m venv venv
-
-                venv/bin/pip install -r requirements.txt
+                test -f /var/www/html/index.html
+                curl -f http://127.0.0.1/
+                echo "Website deployed successfully"
                 '''
             }
         }
-
-        stage('Restart Application') {
-            steps {
-                sh '''
-                sudo systemctl restart flaskapp
-
-                sleep 3
-
-                sudo systemctl status flaskapp --no-pager
-                '''
-            }
-        }
-
     }
 
     post {
         success {
-            echo 'Application deployed successfully!'
+            echo 'Automatic deployment successful!'
         }
 
         failure {
-            echo 'Deployment failed. Check Console Output.'
+            echo 'Deployment failed!'
         }
     }
 }
